@@ -26,7 +26,9 @@ const SIZES = { XL:2.4, L:1.6, M:1, S:.75 };
 function drawIcon(ctx, key, x, y, s, img) {
   ctx.save(); ctx.translate(x, y);
   if (key === 'custom' && img) {
-    const k = Math.min(s / img.width, s / img.height);
+    let k = Math.min(s / img.width, s / img.height);
+    // tiny pixel art such as a QR code is enlarged in whole steps so its edges stay sharp
+    if (img.width < 64 && k >= 1) { k = Math.floor(k); ctx.imageSmoothingEnabled = false; }
     ctx.drawImage(img, (s - img.width * k) / 2, (s - img.height * k) / 2, img.width * k, img.height * k);
   } else if (ICONS[key]) {
     ctx.scale(s / 24, s / 24); ctx.lineWidth = 2; ctx.lineCap = ctx.lineJoin = 'round';
@@ -111,7 +113,8 @@ function drawCell(tpl, W, H, across, when, img, code) {
   const needW = code ? barModules(code) * BAR_W + 40 : 0; // includes the blank margin scanners need
   const bh = code ? 80 : 0;
   const boxH = autoH ? 2000 : Math.max(10, H - pad * 2 - bh);
-  const icon = hasIcon ? Math.round(Math.min(left ? (W || across * 2) * .28 : (W || across) * .35, (H || across) * (left ? .8 : .32), 120)) : 0;
+  const big = tpl.iconSize === 'large';
+  const icon = !hasIcon ? 0 : big ? Math.round(Math.min((W || across * 2) * (left ? .5 : .9), (H || across * 2) * (left ? .9 : .7), 330)) : Math.round(Math.min(left ? (W || across * 2) * .28 : (W || across) * .35, (H || across) * (left ? .8 : .32), 120));
   const gap = hasIcon ? 8 : 0;
   const maxW = (autoW ? 1400 : W - pad * 2) - (left ? icon + gap : 0);
   const maxH = boxH - (hasIcon && !left ? icon + gap : 0);

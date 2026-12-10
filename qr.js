@@ -1,0 +1,2 @@
+// QR for https://www.instagram.com/crema.icecreamcafe
+const CREMA_QR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACUAAAAlAQAAAADt5R2uAAAA5klEQVR4XmP8z8DA8JOJAQRYDu7yfJvBJP/H6/gBlk+3KvwbmBgYJzswMDG87z/AwHA/nLf8BtPDfx43HRj+nzb7/4Pl4uqfgRqMF/k+JqkxfFLfcteC8faT/et4GE5abuu4wfiWUU/6IctvPd/kT0z/Vn5NOMB4O5P9Xz/Di8aDTBFMT5+ci3/Awt/+XfI7y7dZy3QCmD5qcOUdYLzVonfnAsONz3aHKph+VebXKzD+P890djfTweUuPxQY79f/OiLDcDHo24EfLAw/py3UZmIQehe6gImPJ+5XA8MBr8dMOxiRfAQAOK5hFiFXcS4AAAAASUVORK5CYII=';

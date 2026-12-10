@@ -1,6 +1,6 @@
 const $ = id => document.getElementById(id);
 const L = (text, size = 'M', bold = false, inv = false) => ({ text, size, bold, inv });
-const T = (name, icon, lines, extra = {}) => ({ name, icon, iconPos:'top', lines, shelf:3, unit:'d', orient:'across', len:0, cols:'1', align:'center', border:'box', barcode:'off', ...extra });
+const T = (name, icon, lines, extra = {}) => ({ name, icon, iconPos:'top', lines, shelf:3, unit:'d', orient:'across', len:0, cols:'1', align:'center', border:'box', barcode:'off', iconSize:'small', ...extra });
 
 // Shelf lives here are placeholders; set your own per ingredient.
 const BUILTIN = [
@@ -14,6 +14,7 @@ const BUILTIN = [
   T('Allergen', 'warn', [L('ALLERGEN','XL',true,true), L('Contains: NUTS, DAIRY','L',true)], { len:30 }),
   T('Price tag', 'icecream', [L('Ube Ice Cream','L',true), L('₱ 85','XL',true)], { cols:'2', len:30 }),
   T('Takeout name', 'heart', [L('Name','XL',true), L('Enjoy your Crema!'), L('{today} {time}','S')], { border:'none' }),
+  T('Calling card', 'custom', [L('CREMA','XL',true), L('Coffee & Ice Cream','M',true), L('Zamboanga City'), L('Follow us on Instagram','S'), L('@crema.icecreamcafe','M',true)], { imgData:CREMA_QR, iconSize:'large', iconPos:'left', orient:'along', len:'85' }),
   T('Blank', 'none', [L('Your text','L',true)])
 ];
 
@@ -33,7 +34,11 @@ function toast(msg) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').className = '', 3500);
 }
 function el(tag, props = {}, ...kids) { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; }
-function iconCanvas(key) { const c = el('canvas', { width:48, height:48 }); drawIcon(c.getContext('2d'), key, 2, 2, 44); return c; }
+function iconCanvas(key, src) {
+  const c = el('canvas', { width:48, height:48 }), draw = i => drawIcon(c.getContext('2d'), key, 2, 2, 44, i);
+  if (key === 'custom' && src) { const i = new Image(); i.onload = () => draw(i); i.src = src; } else draw();
+  return c;
+}
 const copies = () => Math.min(50, Math.max(1, parseInt($('copies').value) || 1));
 
 async function loadImg() {
@@ -117,17 +122,17 @@ function iconPicker() {
   }));
 }
 
-const FIELDS = ['shelf','unit','iconPos','orient','cols','len','align','border','barcode'];
+const FIELDS = ['shelf','unit','iconPos','orient','cols','len','align','border','barcode','iconSize'];
 async function load(t) {
   tpl = copy(t); lastInput = null; $('when').value = '';
-  tpl.barcode ||= 'off';
+  tpl.barcode ||= 'off'; tpl.iconSize ||= 'small';
   FIELDS.forEach(f => $(f).value = tpl[f]);
   await loadImg(); lineEditor(); iconPicker(); render();
 }
 
 function library() {
   const card = (t, i, own) => {
-    const open = el('button', { onclick:() => { load(t); showTab('edit'); } }, iconCanvas(t.icon), t.name);
+    const open = el('button', { onclick:() => { load(t); showTab('edit'); } }, iconCanvas(t.icon, t.imgData), t.name);
     const quick = el('button', { className:'mini', textContent:'⚡', title:'Print now', ariaLabel:'Print ' + t.name + ' now', onclick:async () => { await load(t); print(); } });
     const kids = [open, quick];
     if (own) kids.push(el('button', { className:'mini del', textContent:'✕', ariaLabel:'Delete ' + t.name, onclick:() => {
