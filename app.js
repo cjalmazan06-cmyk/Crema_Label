@@ -107,10 +107,42 @@ function lineEditor() {
       b.onclick = () => { l[key] = !l[key]; b.className = l[key] ? 'on' : ''; render(); };
       return b;
     };
-    const up = el('button', { textContent:'↑', ariaLabel:'Move up', disabled:!i, onclick:() => { tpl.lines.splice(i - 1, 0, ...tpl.lines.splice(i, 1)); lineEditor(); render(); } });
     const del = el('button', { textContent:'✕', ariaLabel:'Remove line', onclick:() => { tpl.lines.splice(i, 1); lineEditor(); render(); } });
-    return el('div', { className:'line' }, input, el('div', { className:'row' }, size, toggle('bold','B','Bold'), toggle('inv','◼','White on black'), up, del));
+    const grip = el('button', { className:'grip', textContent:'⠿', title:'Drag to reorder', ariaLabel:'Reorder line ' + (i + 1) + ': drag, or use arrow keys' });
+    const card = el('div', { className:'line' }, el('div', { className:'top' }, grip, input), el('div', { className:'row' }, size, toggle('bold','B','Bold'), toggle('inv','◼','White on black'), del));
+    card.line = l;
+    grip.onpointerdown = e => dragLine(e, card);
+    grip.onkeydown = e => {
+      const to = i + (e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0);
+      if (to === i || to < 0 || to >= tpl.lines.length) return;
+      e.preventDefault(); tpl.lines.splice(to, 0, ...tpl.lines.splice(i, 1)); lineEditor(); render();
+      $('lines').children[to].querySelector('.grip').focus();
+    };
+    return card;
   }));
+}
+
+// Mouse and touch reordering. The preview follows while dragging.
+function dragLine(start, card) {
+  if (start.button) return;
+  start.preventDefault();
+  const list = $('lines'), pane = $('edit');
+  card.classList.add('dragging');
+  const move = e => {
+    const box = pane.getBoundingClientRect();
+    if (e.clientY < box.top + 40) pane.scrollTop -= 12;
+    else if (e.clientY > box.bottom - 40) pane.scrollTop += 12;
+    const others = [...list.children].filter(c => c !== card);
+    const before = others.find(c => { const r = c.getBoundingClientRect(); return e.clientY < r.top + r.height / 2; }) || null;
+    if (card.nextElementSibling === before) return;
+    list.insertBefore(card, before);
+    tpl.lines = [...list.children].map(c => c.line); render();
+  };
+  const end = () => {
+    removeEventListener('pointermove', move); removeEventListener('pointerup', end); removeEventListener('pointercancel', end);
+    lineEditor();
+  };
+  addEventListener('pointermove', move); addEventListener('pointerup', end); addEventListener('pointercancel', end);
 }
 
 function iconPicker() {

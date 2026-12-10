@@ -27,7 +27,11 @@ main{flex:1;min-height:0;display:flex;flex-direction:column}
 .card .mini{position:absolute;top:4px;right:4px;min-height:32px;padding:2px 9px;font-size:13px}
 .card .del{top:auto;bottom:4px}
 .line{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:6px;margin-bottom:8px}
-.line>input{width:100%}
+.line .top{display:flex;gap:6px}
+.line .top input{flex:1;min-width:0}
+.line .grip{touch-action:none;cursor:grab;color:var(--mute);font-size:20px;user-select:none}
+.line.dragging{border-color:var(--accent);box-shadow:0 6px 18px #0003}
+.line.dragging .grip{cursor:grabbing}
 .line .row{margin-top:6px;flex-wrap:nowrap}
 .line select{flex:1;min-width:0}
 .line button{min-width:42px;padding:4px}
