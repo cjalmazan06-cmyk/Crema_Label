@@ -13,6 +13,7 @@
 <header>
   <h1>Crema Labels</h1>
   <button id="installBtn" class="ghost" hidden>Install</button>
+  <button id="setBtn" class="ghost" aria-label="Printer settings">⚙</button>
   <button id="connBtn" class="ghost"><span id="dot"></span><span id="connText">Connect printer</span></button>
 </header>
 
@@ -25,63 +26,77 @@
   </section>
 
   <section id="stage">
+    <div class="tools"><button id="saveBtn">★ Save label</button><button id="pngBtn">Save image</button></div>
     <div id="paper"><canvas id="preview"></canvas></div>
     <div id="info"></div>
   </section>
 
+  <nav id="tabs">
+    <button data-tab="library">Labels</button>
+    <button data-tab="edit">Text</button>
+    <button data-tab="dates">Dates</button>
+    <button data-tab="iconPane">Icon</button>
+    <button data-tab="layout">Size</button>
+  </nav>
+
   <section id="edit" class="pane">
-    <h2>Text</h2>
     <div id="lines"></div>
-    <button id="addLine">+ Add line</button>
+    <button id="addLine" class="full">+ Add line</button>
+    <h2>Insert into the selected line</h2>
     <div class="chips" id="tokens"></div>
+  </section>
 
-    <h2>Dates (FIFO)</h2>
-    <div class="grid">
-      <label>Shelf life<input type="number" id="shelf" min="0" inputmode="numeric"></label>
-      <label>Unit<select id="unit"><option value="d">days</option><option value="h">hours</option></select></label>
-      <label class="wide">Prepared / opened (blank = now)<input type="datetime-local" id="when"></label>
-    </div>
+  <section id="dates" class="pane">
+    <h2>Shelf life</h2>
+    <div class="step"><button data-step="shelf" data-by="-1" aria-label="Less">−</button><input type="number" id="shelf" min="0" inputmode="numeric" aria-label="Shelf life"><button data-step="shelf" data-by="1" aria-label="More">+</button></div>
+    <select id="unit" data-seg aria-label="Unit"><option value="d">Days</option><option value="h">Hours</option></select>
+    <div class="chips" data-quick="shelf" data-values="1,2,3,5,7,14,30"></div>
+    <h2>Prepared / opened</h2>
+    <label>Leave blank to use the time of printing<input type="datetime-local" id="when"></label>
+  </section>
 
+  <section id="iconPane" class="pane">
     <h2>Icon</h2>
     <div id="icons" class="chips"></div>
-    <div class="grid">
-      <label>Position<select id="iconPos"><option value="top">Top</option><option value="left">Left</option></select></label>
-      <label>Own image<input type="file" id="iconFile" accept="image/*"></label>
-    </div>
+    <h2>Position</h2>
+    <select id="iconPos" data-seg aria-label="Icon position"><option value="top">Above text</option><option value="left">Left of text</option></select>
+    <h2>Own image</h2>
+    <input type="file" id="iconFile" accept="image/*" aria-label="Own image">
   </section>
 
   <section id="layout" class="pane">
-    <h2>Size</h2>
-    <div class="grid">
-      <label>Direction<select id="orient"><option value="across">Across the roll</option><option value="along">Along the roll (long)</option></select></label>
-      <label>Cut-up<select id="cols"><option value="1">Full width (48 mm)</option><option value="2">2 side by side (24 mm)</option><option value="3">3 side by side (16 mm)</option></select></label>
-      <label class="wide">Length: <b id="lenOut"></b><input type="range" id="len" min="0" max="150" step="5"></label>
-      <label>Align<select id="align"><option value="center">Center</option><option value="left">Left</option></select></label>
-      <label>Border<select id="border"><option value="none">None</option><option value="box">Box</option><option value="thick">Thick</option></select></label>
-    </div>
-    <div class="row"><button id="saveBtn">Save to My labels</button><button id="pngBtn">Save image</button><button id="sysBtn">System print</button></div>
-
-    <h2>Printer</h2>
-    <div class="grid">
-      <label class="wide">Connection<select id="method">
-        <option value="serial">Bluetooth / COM port (recommended)</option>
-        <option value="ble">Bluetooth Low Energy</option>
-        <option value="usb">USB cable</option>
-        <option value="rawbt">RawBT app (Android)</option>
-      </select></label>
-      <label>Darkness<input type="range" id="dark" min="80" max="200" step="5"></label>
-      <label>Feed after (mm)<input type="number" id="feed" min="0" max="40" inputmode="numeric"></label>
-    </div>
-    <button id="testBtn">Print test label</button>
+    <h2>Labels across the paper</h2>
+    <select id="cols" data-seg aria-label="Labels across"><option value="1">1 · 48 mm</option><option value="2">2 · 24 mm</option><option value="3">3 · 16 mm</option></select>
+    <h2>Length: <b id="lenOut"></b></h2>
+    <div class="chips" data-quick="len" data-values="0,15,20,30,40,60"></div>
+    <div class="step"><button data-step="len" data-by="-5" aria-label="Shorter">−</button><input type="number" id="len" min="0" max="150" step="5" inputmode="numeric" aria-label="Length in mm"><button data-step="len" data-by="5" aria-label="Longer">+</button></div>
+    <h2>Text direction</h2>
+    <select id="orient" data-seg aria-label="Direction"><option value="across">Across the roll</option><option value="along">Along the roll</option></select>
+    <h2>Align</h2>
+    <select id="align" data-seg aria-label="Align"><option value="left">Left</option><option value="center">Center</option></select>
+    <h2>Border</h2>
+    <select id="border" data-seg aria-label="Border"><option value="none">None</option><option value="box">Thin</option><option value="thick">Thick</option></select>
   </section>
 </main>
 
+<dialog id="settings">
+  <h2>Printer settings</h2>
+  <label>Connection<select id="method">
+    <option value="serial">Bluetooth / COM port (recommended)</option>
+    <option value="ble">Bluetooth Low Energy</option>
+    <option value="usb">USB cable</option>
+    <option value="rawbt">RawBT app (Android)</option>
+  </select></label>
+  <h2>Darkness</h2>
+  <select id="dark" data-seg aria-label="Darkness"><option value="115">Light</option><option value="140">Normal</option><option value="175">Dark</option></select>
+  <h2>Tear-off space after printing (mm)</h2>
+  <div class="chips" data-quick="tear" data-values="15,20,25,30,35"></div>
+  <div class="step"><button data-step="tear" data-by="-5" aria-label="Less feed">−</button><input type="number" id="tear" min="0" max="50" inputmode="numeric" aria-label="Tear-off space"><button data-step="tear" data-by="5" aria-label="More feed">+</button></div>
+  <div class="row"><button id="testBtn">Print test label</button><button id="sysBtn">System print</button></div>
+  <form method="dialog"><button class="full primary">Done</button></form>
+</dialog>
+
 <footer>
-  <nav id="tabs">
-    <button data-tab="library" class="on">Labels</button>
-    <button data-tab="edit">Edit</button>
-    <button data-tab="layout">Size &amp; printer</button>
-  </nav>
   <div id="printBar">
     <div class="stepper"><button id="minus" aria-label="Fewer copies">−</button><input id="copies" type="number" value="1" min="1" max="50" aria-label="Copies"><button id="plus" aria-label="More copies">+</button></div>
     <button id="printBtn">Print</button>

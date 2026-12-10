@@ -13,9 +13,9 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 #dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#d66;margin-right:7px}
 .on #dot{background:#6c6}
 main{flex:1;min-height:0;display:flex;flex-direction:column}
-.pane{overflow:auto;padding:0 12px 16px;flex:1;min-height:0;display:none}
+.pane{overflow:auto;padding:4px 14px 20px;flex:1;min-height:0;display:none}
 .pane.show{display:block}
-#stage{order:-1;height:34dvh;flex:none;display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px;background:#e9e0d4}
+#stage{order:-1;height:32dvh;flex:none;display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px;background:#e9e0d4}
 #paper{flex:1;min-height:0;width:100%;overflow:auto;display:flex}
 #preview{margin:auto;background:#fff;box-shadow:0 2px 10px #0003;border-left:12px solid #fff;border-right:12px solid #fff;image-rendering:pixelated}
 #info{font-size:12px;color:var(--mute);text-align:center}
@@ -37,14 +37,28 @@ button.on,.line button.on{background:var(--brand);color:#fff}
 .chips button{min-width:44px;padding:4px 8px;font-size:13px}
 .chips canvas{width:26px;height:26px;display:block;margin:auto}
 #icons button.on{background:#f3d9c5;color:var(--ink);border-color:var(--accent)}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
 label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute);min-width:0}
 label>input,label>select{color:var(--ink);width:100%}
-.wide{grid-column:1/-1}
 footer{background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
-#tabs{display:flex}
-#tabs button{flex:1;border:0;border-radius:0;color:var(--mute);background:none}
+#tabs{order:1;display:flex;background:var(--card);border-top:1px solid var(--line)}
+#tabs button{flex:1;border:0;border-radius:0;color:var(--mute);background:none;padding:6px 2px}
 #tabs button.on{color:var(--ink);box-shadow:inset 0 3px var(--accent);font-weight:600}
+.tools{display:flex;gap:6px;align-self:flex-end}
+.tools button{min-height:34px;padding:2px 10px;font-size:13px}
+.seg{display:flex;gap:2px;background:#ebe2d6;border-radius:12px;padding:3px}
+.seg button{flex:1;min-width:0;min-height:38px;border:0;background:none;padding:4px 6px;border-radius:9px}
+.seg button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 4px #0002;font-weight:600}
+.line .seg{flex:1;min-width:132px}
+.line .seg button{min-width:0;padding:4px 0}
+.line .row>button{min-width:38px}
+.step{display:flex;gap:6px;margin:8px 0}
+.step button{width:52px;flex:none;font-size:20px}
+.step input{flex:1;min-width:0;text-align:center}
+.chips button.on{background:var(--brand);color:#fff}
+.full{width:100%;margin-top:4px}
+.primary{background:var(--accent);color:#fff;border-color:var(--accent);margin-top:14px}
+dialog{border:0;border-radius:18px;padding:4px 18px 18px;width:min(420px,94vw);background:var(--bg);color:var(--ink)}
+dialog::backdrop{background:#0006}
 #printBar{display:flex;gap:10px;padding:8px 12px}
 .stepper{display:flex;gap:4px}
 .stepper input{width:58px;text-align:center}
@@ -55,22 +69,22 @@ footer{background:var(--card);border-top:1px solid var(--line);padding-bottom:en
 #toast.show{opacity:1}
 /* unfolded phone and tablet */
 @media(min-width:700px){
-  main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
-  #stage{grid-column:1;grid-row:1;height:auto}
-  .pane{grid-column:2;grid-row:1}
-  #library,#edit,#layout{background:var(--bg)}
-  footer{display:grid;grid-template-columns:1fr 1fr}
+  main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+  #stage{grid-column:1;grid-row:1/3;height:auto}
+  #tabs{grid-column:2;grid-row:1;border-top:0;border-bottom:1px solid var(--line)}
+  #tabs button.on{box-shadow:inset 0 -3px var(--accent)}
+  .pane{grid-column:2;grid-row:2}
+  footer{display:flex;justify-content:flex-end}
+  #printBar{width:50%}
 }
-/* PC: everything visible */
+/* PC: library on the left, one tabbed panel on the right */
 @media(min-width:1100px){
-  main{grid-template-columns:300px minmax(0,1fr) 380px;grid-template-rows:minmax(0,1fr) minmax(0,1fr)}
-  .pane{display:block}
-  #library{grid-column:1;grid-row:1/3}
-  #stage{grid-column:2;grid-row:1/3}
-  #edit{grid-column:3;grid-row:1}
-  #layout{grid-column:3;grid-row:2;border-top:1px solid var(--line)}
-  #tabs{display:none}
-  footer{display:flex;justify-content:center}
+  main{grid-template-columns:300px minmax(0,1fr) 380px}
+  #library{display:block;grid-column:1;grid-row:1/3}
+  #stage{grid-column:2}
+  #tabs,.pane:not(#library){grid-column:3}
+  #tabs button[data-tab=library]{display:none}
+  footer{justify-content:center}
   #printBar{width:480px}
 }
 @media print{

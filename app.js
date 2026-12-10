@@ -24,7 +24,7 @@ const store = {
 const copy = o => JSON.parse(JSON.stringify(o));
 let mine = store.get('mine', []);
 let tpl = store.get('draft', copy(BUILTIN[0]));
-const cfg = { method:'serial', dark:140, feed:15, ...store.get('cfg', {}) };
+const cfg = { method:'serial', dark:140, tear:25, ...store.get('cfg', {}) };
 let img = null, strip = null, lastInput = null;
 
 let toastTimer;
@@ -57,12 +57,34 @@ function render() {
     : strip.small ? 'Text is getting very small: add length or remove text' : '';
   $('info').textContent = warn || `${strip.count} × label ${w} × ${h} mm`;
   $('info').className = warn ? 'warn' : '';
+  syncControls();
   $('lenOut').textContent = +tpl.len ? tpl.len + ' mm' : 'Auto';
   store.set('draft', tpl);
 }
+// Tap-friendly buttons that mirror the underlying form fields
+function syncControls() {
+  document.querySelectorAll('[data-for]').forEach(b => b.classList.toggle('on', $(b.dataset.for).value === b.dataset.value));
+}
+function setField(id, value) { $(id).value = value; $(id).dispatchEvent(new Event('input')); syncControls(); }
+function buildControls() {
+  const button = (id, value, text) => {
+    const b = el('button', { type:'button', textContent:text, onclick:() => setField(id, value) });
+    b.dataset.for = id; b.dataset.value = value; return b;
+  };
+  document.querySelectorAll('select[data-seg]').forEach(s => {
+    s.hidden = true;
+    s.after(el('div', { className:'seg', role:'group', ariaLabel:s.ariaLabel }, ...[...s.options].map(o => button(s.id, o.value, o.text))));
+  });
+  document.querySelectorAll('[data-quick]').forEach(box =>
+    box.append(...box.dataset.values.split(',').map(v => button(box.dataset.quick, v, box.dataset.quick === 'len' ? (v === '0' ? 'Auto' : v + ' mm') : v))));
+  document.querySelectorAll('[data-step]').forEach(b => b.onclick = () => {
+    const f = $(b.dataset.step);
+    setField(f.id, Math.min(f.max === '' ? 999 : +f.max, Math.max(0, (+f.value || 0) + +b.dataset.by)));
+  });
+}
 function sizePreview() {
   const c = $('preview'), box = $('paper');
-  const k = Math.min((box.clientWidth - 30) / c.width, Math.max((box.clientHeight - 8) / c.height, .6), 1.5);
+  const k = Math.min((box.clientWidth - 30) / c.width, Math.max((box.clientHeight - 8) / c.height, .35), 1.5);
   c.style.width = c.width * k + 24 + 'px'; c.style.height = c.height * k + 'px';
 }
 
@@ -71,8 +93,9 @@ function lineEditor() {
     const input = el('input', { value:l.text, ariaLabel:'Line ' + (i + 1) });
     input.oninput = () => { l.text = input.value; render(); };
     input.onfocus = () => lastInput = { input, l };
-    const size = el('select', { ariaLabel:'Size' }, ...[['XL','Huge'],['L','Large'],['M','Medium'],['S','Small']].map(([v, t]) => el('option', { value:v, textContent:t })));
-    size.value = l.size; size.onchange = () => { l.size = size.value; render(); };
+    const size = el('div', { className:'seg', role:'group', ariaLabel:'Text size' });
+    for (const [v, t] of [['S','S'],['M','M'],['L','L'],['XL','XL']]) size.append(el('button', { textContent:t, className:l.size === v ? 'on' : '', onclick:e => {
+      l.size = v; [...size.children].forEach(b => b.className = b === e.target ? 'on' : ''); render(); } }));
     const toggle = (key, label, title) => {
       const b = el('button', { textContent:label, title, ariaLabel:title, className:l[key] ? 'on' : '' });
       b.onclick = () => { l[key] = !l[key]; b.className = l[key] ? 'on' : ''; render(); };
@@ -115,6 +138,8 @@ function library() {
 
 function showTab(name) {
   document.querySelectorAll('.pane').forEach(p => p.classList.toggle('show', p.id === name));
+  // on a wide screen the library is always visible, so the right panel keeps showing Text
+  if (name === 'library' && matchMedia('(min-width:1100px)').matches) return showTab('edit');
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
 }
 
@@ -138,7 +163,7 @@ async function print(job) {
   try {
     if (!Printer.link && !await connect()) return;
     render(); // refresh dates at the moment of printing
-    await Printer.link.send(encode(job || strip.canvas, cfg.dark, cfg.feed));
+    await Printer.link.send(encode(job || strip.canvas, cfg.dark, cfg.tear));
     toast('Sent to printer');
   } catch (e) {
     await Printer.disconnect(); status();
@@ -153,7 +178,7 @@ function download(blob, name) {
 }
 
 // ---- wiring ----
-FIELDS.forEach(f => $(f).oninput = () => { tpl[f] = $(f).value; render(); });
+FIELDS.forEach(f => $(f).oninput = () => { tpl[f] = f === 'len' ? String(Math.min(150, Math.max(0, +$(f).value || 0))) : $(f).value; render(); });
 $('when').oninput = render;
 $('copies').oninput = render;
 $('minus').onclick = () => { $('copies').value = Math.max(1, copies() - 1); render(); };
@@ -184,8 +209,9 @@ $('saveBtn').onclick = () => {
 };
 $('pngBtn').onclick = () => (render(), strip.canvas).toBlob(b => download(b, 'label.png'));
 $('sysBtn').onclick = async () => {
+  $('settings').close();
   $('printImg')?.remove(); $('pageSize')?.remove(); render();
-  const mm = Math.ceil(strip.canvas.height / DPMM) + cfg.feed;
+  const mm = Math.ceil(strip.canvas.height / DPMM) + cfg.tear;
   document.head.append(el('style', { id:'pageSize', textContent:`@page{size:58mm ${Math.max(mm, 60)}mm;margin:0}` }));
   const i = el('img', { id:'printImg', src:strip.canvas.toDataURL() });
   i.style.display = 'none'; document.body.append(i); await i.decode(); i.style.display = ''; window.print();
@@ -202,7 +228,7 @@ $('importFile').onchange = async e => {
   } catch { toast('That is not a label backup file'); }
   e.target.value = '';
 };
-['method','dark','feed'].forEach(k => {
+['method','dark','tear'].forEach(k => {
   $(k).value = cfg[k];
   $(k).oninput = async () => {
     cfg[k] = k === 'method' ? $(k).value : +$(k).value; store.set('cfg', cfg);
@@ -212,7 +238,7 @@ $('importFile').onchange = async e => {
 $('connBtn').onclick = connect;
 $('printBtn').onclick = () => print();
 // does not touch the label you are editing
-$('testBtn').onclick = () => print(renderStrip(T('Test', 'cup', [L('TEST PRINT','XL',true), L('{today} {time}'), L('48 mm printable width','S')]), 1, '', null).canvas);
+$('testBtn').onclick = () => ($('settings').close(), print)(renderStrip(T('Test', 'cup', [L('TEST PRINT','XL',true), L('{today} {time}'), L('48 mm printable width','S')]), 1, '', null).canvas);
 document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
 new ResizeObserver(sizePreview).observe($('paper'));
 
@@ -221,5 +247,7 @@ window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); instal
 $('installBtn').onclick = async () => { await installEvent.prompt(); $('installBtn').hidden = true; };
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 
-library(); showTab('library'); load(tpl);
+$('setBtn').onclick = () => $('settings').showModal();
+matchMedia('(min-width:1100px)').addEventListener('change', e => { if (e.matches && $('library').classList.contains('show')) showTab('edit'); });
+buildControls(); library(); showTab('library'); load(tpl);
 Printer.connect(cfg.method === 'rawbt' ? 'rawbt' : cfg.method, true).catch(() => {}).finally(status);
