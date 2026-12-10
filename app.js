@@ -1,0 +1,225 @@
+const $ = id => document.getElementById(id);
+const L = (text, size = 'M', bold = false, inv = false) => ({ text, size, bold, inv });
+const T = (name, icon, lines, extra = {}) => ({ name, icon, iconPos:'top', lines, shelf:3, unit:'d', orient:'across', len:0, cols:'1', align:'center', border:'box', ...extra });
+
+// Shelf lives here are placeholders; set your own per ingredient.
+const BUILTIN = [
+  T('Prep / FIFO', 'clock', [L('INGREDIENT','XL',true), L('Prepped {day} {today} {time}'), L('USE BY {useday} {useby}','L',true,true), L('By: ____','S')], { len:40 }),
+  T('Opened', 'milk', [L('FRESH MILK','XL',true), L('Opened {today} {time}'), L('USE BY {useby}','L',true,true)], { iconPos:'left', len:30 }),
+  T('Thawed', 'drop', [L('THAWED','XL',true), L('Item: ________'), L('{today} {time}'), L('USE BY {useby} {usetime}','L',true,true)], { shelf:24, unit:'h', len:35 }),
+  T('Frozen', 'snow', [L('FROZEN','XL',true), L('Item: ________'), L('In: {today}'), L('USE BY {useby}','L',true,true)], { shelf:30, len:35 }),
+  T('Day dot', 'none', [L('{useday}','XL',true), L('use by {useby}','S')], { cols:'3', len:15 }),
+  T('Jar / bin', 'box', [L('SUGAR','XL',true)], { iconPos:'left', len:20, border:'thick' }),
+  T('Long shelf strip', 'cup', [L('COFFEE BEANS','XL',true)], { iconPos:'left', orient:'along', cols:'2' }),
+  T('Allergen', 'warn', [L('ALLERGEN','XL',true,true), L('Contains: NUTS, DAIRY','L',true)], { len:30 }),
+  T('Price tag', 'icecream', [L('Ube Ice Cream','L',true), L('₱ 85','XL',true)], { cols:'2', len:30 }),
+  T('Takeout name', 'heart', [L('Name','XL',true), L('Enjoy your Crema!'), L('{today} {time}','S')], { border:'none' }),
+  T('Blank', 'none', [L('Your text','L',true)])
+];
+
+const store = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem('cl.' + k)) ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('cl.' + k, JSON.stringify(v)); } catch { toast('Could not save on this device'); } }
+};
+const copy = o => JSON.parse(JSON.stringify(o));
+let mine = store.get('mine', []);
+let tpl = store.get('draft', copy(BUILTIN[0]));
+const cfg = { method:'serial', dark:140, feed:15, ...store.get('cfg', {}) };
+let img = null, strip = null, lastInput = null;
+
+let toastTimer;
+function toast(msg) {
+  $('toast').textContent = msg; $('toast').className = 'show';
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').className = '', 3500);
+}
+function el(tag, props = {}, ...kids) { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; }
+function iconCanvas(key) { const c = el('canvas', { width:48, height:48 }); drawIcon(c.getContext('2d'), key, 2, 2, 44); return c; }
+const copies = () => Math.min(50, Math.max(1, parseInt($('copies').value) || 1));
+
+async function loadImg() {
+  img = null;
+  if (tpl.imgData) { const i = new Image(); i.src = tpl.imgData; try { await i.decode(); img = i; } catch {} }
+}
+
+function render() {
+  strip = renderStrip(tpl, copies(), $('when').value, img);
+  const c = $('preview'); c.width = strip.canvas.width; c.height = strip.canvas.height;
+  const x = c.getContext('2d'); x.drawImage(strip.canvas, 0, 0);
+  // show exactly what the 1-bit printer will produce
+  const d = x.getImageData(0, 0, c.width, c.height), p = d.data;
+  for (let i = 0; i < p.length; i += 4) p[i] = p[i+1] = p[i+2] = p[i] * .299 + p[i+1] * .587 + p[i+2] * .114 < cfg.dark ? 0 : 255;
+  x.putImageData(d, 0, 0);
+  sizePreview();
+  const [w, h] = strip.cellMm;
+  const noShelf = !(+tpl.shelf > 0) && tpl.lines.some(l => /\{use/.test(l.text));
+  const warn = noShelf ? 'Set a shelf life: use-by is not valid yet'
+    : strip.capped ? `Too long for one job: only ${strip.count} will print`
+    : strip.small ? 'Text is getting very small: add length or remove text' : '';
+  $('info').textContent = warn || `${strip.count} × label ${w} × ${h} mm`;
+  $('info').className = warn ? 'warn' : '';
+  $('lenOut').textContent = +tpl.len ? tpl.len + ' mm' : 'Auto';
+  store.set('draft', tpl);
+}
+function sizePreview() {
+  const c = $('preview'), box = $('paper');
+  const k = Math.min((box.clientWidth - 30) / c.width, Math.max((box.clientHeight - 8) / c.height, .6), 1.5);
+  c.style.width = c.width * k + 24 + 'px'; c.style.height = c.height * k + 'px';
+}
+
+function lineEditor() {
+  $('lines').replaceChildren(...tpl.lines.map((l, i) => {
+    const input = el('input', { value:l.text, ariaLabel:'Line ' + (i + 1) });
+    input.oninput = () => { l.text = input.value; render(); };
+    input.onfocus = () => lastInput = { input, l };
+    const size = el('select', { ariaLabel:'Size' }, ...[['XL','Huge'],['L','Large'],['M','Medium'],['S','Small']].map(([v, t]) => el('option', { value:v, textContent:t })));
+    size.value = l.size; size.onchange = () => { l.size = size.value; render(); };
+    const toggle = (key, label, title) => {
+      const b = el('button', { textContent:label, title, ariaLabel:title, className:l[key] ? 'on' : '' });
+      b.onclick = () => { l[key] = !l[key]; b.className = l[key] ? 'on' : ''; render(); };
+      return b;
+    };
+    const up = el('button', { textContent:'↑', ariaLabel:'Move up', disabled:!i, onclick:() => { tpl.lines.splice(i - 1, 0, ...tpl.lines.splice(i, 1)); lineEditor(); render(); } });
+    const del = el('button', { textContent:'✕', ariaLabel:'Remove line', onclick:() => { tpl.lines.splice(i, 1); lineEditor(); render(); } });
+    return el('div', { className:'line' }, input, el('div', { className:'row' }, size, toggle('bold','B','Bold'), toggle('inv','◼','White on black'), up, del));
+  }));
+}
+
+function iconPicker() {
+  const keys = [...Object.keys(ICONS), ...(tpl.imgData ? ['custom'] : [])];
+  $('icons').replaceChildren(...keys.map(k => {
+    const b = el('button', { title:k, ariaLabel:k, className:tpl.icon === k ? 'on' : '', onclick:() => { tpl.icon = k; iconPicker(); render(); } });
+    b.append(k === 'none' ? 'None' : k === 'custom' ? 'Mine' : iconCanvas(k));
+    return b;
+  }));
+}
+
+const FIELDS = ['shelf','unit','iconPos','orient','cols','len','align','border'];
+async function load(t) {
+  tpl = copy(t); lastInput = null; $('when').value = '';
+  FIELDS.forEach(f => $(f).value = tpl[f]);
+  await loadImg(); lineEditor(); iconPicker(); render();
+}
+
+function library() {
+  const card = (t, i, own) => {
+    const open = el('button', { onclick:() => { load(t); showTab('edit'); } }, iconCanvas(t.icon), t.name);
+    const quick = el('button', { className:'mini', textContent:'⚡', title:'Print now', ariaLabel:'Print ' + t.name + ' now', onclick:async () => { await load(t); print(); } });
+    const kids = [open, quick];
+    if (own) kids.push(el('button', { className:'mini del', textContent:'✕', ariaLabel:'Delete ' + t.name, onclick:() => {
+      if (confirm('Delete "' + t.name + '"?')) { mine.splice(i, 1); store.set('mine', mine); library(); } } }));
+    return el('div', { className:'card' }, ...kids);
+  };
+  $('mine').replaceChildren(...(mine.length ? mine.map((t, i) => card(t, i, true)) : [el('small', { textContent:'Edit a template, then tap “Save to My labels”.' })]));
+  $('builtin').replaceChildren(...BUILTIN.map((t, i) => card(t, i, false)));
+}
+
+function showTab(name) {
+  document.querySelectorAll('.pane').forEach(p => p.classList.toggle('show', p.id === name));
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
+}
+
+function status() {
+  const on = !!Printer.link;
+  $('connBtn').classList.toggle('on', on);
+  $('connText').textContent = on ? Printer.link.name + ' ready' : 'Connect printer';
+}
+Printer.onchange = status;
+
+async function connect() {
+  try { await Printer.connect(cfg.method); toast('Printer connected'); }
+  catch (e) { if (e.name !== 'NotFoundError') toast(e.message); }
+  status(); return !!Printer.link;
+}
+
+let busy = false;
+async function print(job) {
+  if (busy) return;
+  busy = true; $('printBtn').disabled = true;
+  try {
+    if (!Printer.link && !await connect()) return;
+    render(); // refresh dates at the moment of printing
+    await Printer.link.send(encode(job || strip.canvas, cfg.dark, cfg.feed));
+    toast('Sent to printer');
+  } catch (e) {
+    await Printer.disconnect(); status();
+    toast('Print failed: check the printer is on, then tap Print again');
+    console.error(e);
+  } finally { busy = false; $('printBtn').disabled = false; }
+}
+
+function download(blob, name) {
+  const a = el('a', { href:URL.createObjectURL(blob), download:name }); a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+// ---- wiring ----
+FIELDS.forEach(f => $(f).oninput = () => { tpl[f] = $(f).value; render(); });
+$('when').oninput = render;
+$('copies').oninput = render;
+$('minus').onclick = () => { $('copies').value = Math.max(1, copies() - 1); render(); };
+$('plus').onclick = () => { $('copies').value = Math.min(50, copies() + 1); render(); };
+$('addLine').onclick = () => { tpl.lines.push(L('New line')); lineEditor(); render(); };
+[['{today}','Date'],['{time}','Time'],['{day}','Day'],['{useby}','Use-by date'],['{useday}','Use-by day'],['{usetime}','Use-by time']].forEach(([tok, label]) =>
+  $('tokens').append(el('button', { textContent:'+ ' + label, onclick:() => {
+    if (!lastInput || !tpl.lines.includes(lastInput.l)) { tpl.lines.push(L(tok)); lineEditor(); }
+    else { const { input, l } = lastInput; input.value = l.text = (input.value + ' ' + tok).trim(); }
+    render();
+  } })));
+$('iconFile').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const bmp = await createImageBitmap(f), k = Math.min(1, 240 / Math.max(bmp.width, bmp.height));
+    const c = el('canvas', { width:Math.round(bmp.width * k), height:Math.round(bmp.height * k) });
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    tpl.imgData = c.toDataURL(); tpl.icon = 'custom'; await loadImg(); iconPicker(); render();
+  } catch { toast('Could not read that image'); }
+  e.target.value = '';
+};
+$('saveBtn').onclick = () => {
+  const name = prompt('Name for this label', tpl.lines[0]?.text || tpl.name); if (!name) return;
+  const item = { ...copy(tpl), name:name.trim() };
+  const i = mine.findIndex(m => m.name === item.name);
+  if (i >= 0) mine[i] = item; else mine.push(item);
+  store.set('mine', mine); library(); toast('Saved to My labels');
+};
+$('pngBtn').onclick = () => (render(), strip.canvas).toBlob(b => download(b, 'label.png'));
+$('sysBtn').onclick = async () => {
+  $('printImg')?.remove(); $('pageSize')?.remove(); render();
+  const mm = Math.ceil(strip.canvas.height / DPMM) + cfg.feed;
+  document.head.append(el('style', { id:'pageSize', textContent:`@page{size:58mm ${Math.max(mm, 60)}mm;margin:0}` }));
+  const i = el('img', { id:'printImg', src:strip.canvas.toDataURL() });
+  i.style.display = 'none'; document.body.append(i); await i.decode(); i.style.display = ''; window.print();
+};
+window.addEventListener('afterprint', () => $('printImg')?.remove());
+$('exportBtn').onclick = () => download(new Blob([JSON.stringify({ app:'crema-labels', mine })], { type:'text/plain' }), 'crema-labels-backup.txt');
+$('importBtn').onclick = () => $('importFile').click();
+$('importFile').onchange = async e => {
+  try {
+    const data = JSON.parse(await e.target.files[0].text());
+    const good = data.mine.filter(t => t.name && Array.isArray(t.lines)).map(t => ({ ...T(t.name, 'none', []), ...t }));
+    for (const t of good) { const i = mine.findIndex(m => m.name === t.name); if (i >= 0) mine[i] = t; else mine.push(t); }
+    store.set('mine', mine); library(); toast(good.length + ' labels restored');
+  } catch { toast('That is not a label backup file'); }
+  e.target.value = '';
+};
+['method','dark','feed'].forEach(k => {
+  $(k).value = cfg[k];
+  $(k).oninput = async () => {
+    cfg[k] = k === 'method' ? $(k).value : +$(k).value; store.set('cfg', cfg);
+    if (k === 'method') { await Printer.disconnect(); status(); } else render();
+  };
+});
+$('connBtn').onclick = connect;
+$('printBtn').onclick = () => print();
+// does not touch the label you are editing
+$('testBtn').onclick = () => print(renderStrip(T('Test', 'cup', [L('TEST PRINT','XL',true), L('{today} {time}'), L('48 mm printable width','S')]), 1, '', null).canvas);
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
+new ResizeObserver(sizePreview).observe($('paper'));
+
+let installEvent;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvent = e; $('installBtn').hidden = false; });
+$('installBtn').onclick = async () => { await installEvent.prompt(); $('installBtn').hidden = true; };
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+
+library(); showTab('library'); load(tpl);
+Printer.connect(cfg.method === 'rawbt' ? 'rawbt' : cfg.method, true).catch(() => {}).finally(status);

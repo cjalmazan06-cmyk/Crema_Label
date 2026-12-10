@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#3b2a20">
+<title>Crema Labels</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header>
+  <h1>Crema Labels</h1>
+  <button id="installBtn" class="ghost" hidden>Install</button>
+  <button id="connBtn" class="ghost"><span id="dot"></span><span id="connText">Connect printer</span></button>
+</header>
+
+<main>
+  <section id="library" class="pane">
+    <h2>My labels</h2><div id="mine" class="cards"></div>
+    <h2>Templates</h2><div id="builtin" class="cards"></div>
+    <div class="row"><button id="exportBtn">Back up my labels</button><button id="importBtn">Restore</button></div>
+    <input type="file" id="importFile" accept=".txt,.json" hidden>
+  </section>
+
+  <section id="stage">
+    <div id="paper"><canvas id="preview"></canvas></div>
+    <div id="info"></div>
+  </section>
+
+  <section id="edit" class="pane">
+    <h2>Text</h2>
+    <div id="lines"></div>
+    <button id="addLine">+ Add line</button>
+    <div class="chips" id="tokens"></div>
+
+    <h2>Dates (FIFO)</h2>
+    <div class="grid">
+      <label>Shelf life<input type="number" id="shelf" min="0" inputmode="numeric"></label>
+      <label>Unit<select id="unit"><option value="d">days</option><option value="h">hours</option></select></label>
+      <label class="wide">Prepared / opened (blank = now)<input type="datetime-local" id="when"></label>
+    </div>
+
+    <h2>Icon</h2>
+    <div id="icons" class="chips"></div>
+    <div class="grid">
+      <label>Position<select id="iconPos"><option value="top">Top</option><option value="left">Left</option></select></label>
+      <label>Own image<input type="file" id="iconFile" accept="image/*"></label>
+    </div>
+  </section>
+
+  <section id="layout" class="pane">
+    <h2>Size</h2>
+    <div class="grid">
+      <label>Direction<select id="orient"><option value="across">Across the roll</option><option value="along">Along the roll (long)</option></select></label>
+      <label>Cut-up<select id="cols"><option value="1">Full width (48 mm)</option><option value="2">2 side by side (24 mm)</option><option value="3">3 side by side (16 mm)</option></select></label>
+      <label class="wide">Length: <b id="lenOut"></b><input type="range" id="len" min="0" max="150" step="5"></label>
+      <label>Align<select id="align"><option value="center">Center</option><option value="left">Left</option></select></label>
+      <label>Border<select id="border"><option value="none">None</option><option value="box">Box</option><option value="thick">Thick</option></select></label>
+    </div>
+    <div class="row"><button id="saveBtn">Save to My labels</button><button id="pngBtn">Save image</button><button id="sysBtn">System print</button></div>
+
+    <h2>Printer</h2>
+    <div class="grid">
+      <label class="wide">Connection<select id="method">
+        <option value="serial">Bluetooth / COM port (recommended)</option>
+        <option value="ble">Bluetooth Low Energy</option>
+        <option value="usb">USB cable</option>
+        <option value="rawbt">RawBT app (Android)</option>
+      </select></label>
+      <label>Darkness<input type="range" id="dark" min="80" max="200" step="5"></label>
+      <label>Feed after (mm)<input type="number" id="feed" min="0" max="40" inputmode="numeric"></label>
+    </div>
+    <button id="testBtn">Print test label</button>
+  </section>
+</main>
+
+<footer>
+  <nav id="tabs">
+    <button data-tab="library" class="on">Labels</button>
+    <button data-tab="edit">Edit</button>
+    <button data-tab="layout">Size &amp; printer</button>
+  </nav>
+  <div id="printBar">
+    <div class="stepper"><button id="minus" aria-label="Fewer copies">−</button><input id="copies" type="number" value="1" min="1" max="50" aria-label="Copies"><button id="plus" aria-label="More copies">+</button></div>
+    <button id="printBtn">Print</button>
+  </div>
+</footer>
+<div id="toast" role="status"></div>
+<script src="label.js"></script>
+<script src="printer.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
