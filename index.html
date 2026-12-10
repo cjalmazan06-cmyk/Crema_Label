@@ -21,6 +21,7 @@
   <section id="library" class="pane">
     <h2>My labels</h2><div id="mine" class="cards"></div>
     <h2>Templates</h2><div id="builtin" class="cards"></div>
+    <button id="logBtn" class="full">Barcode log</button>
     <div class="row"><button id="exportBtn">Back up my labels</button><button id="importBtn">Restore</button></div>
     <input type="file" id="importFile" accept=".txt,.json" hidden>
   </section>
@@ -35,7 +36,7 @@
     <button data-tab="library">Labels</button>
     <button data-tab="edit">Text</button>
     <button data-tab="dates">Dates</button>
-    <button data-tab="iconPane">Icon</button>
+    <button data-tab="iconPane">Extras</button>
     <button data-tab="layout">Size</button>
   </nav>
 
@@ -56,6 +57,8 @@
   </section>
 
   <section id="iconPane" class="pane">
+    <h2>Barcode</h2>
+    <select id="barcode" data-seg aria-label="Barcode"><option value="off">Off</option><option value="on">Unique on every label</option></select>
     <h2>Icon</h2>
     <div id="icons" class="chips"></div>
     <h2>Position</h2>
@@ -96,6 +99,15 @@
   <form method="dialog"><button class="full primary">Done</button></form>
 </dialog>
 
+<dialog id="logDialog">
+  <h2>Barcode log</h2>
+  <input id="logSearch" class="full" placeholder="Scan or type a code or name" aria-label="Search the log">
+  <p><small id="logCount"></small></p>
+  <ul id="logList"></ul>
+  <button id="csvBtn" class="full">Export to spreadsheet (CSV)</button>
+  <form method="dialog"><button class="full primary">Done</button></form>
+</dialog>
+
 <footer>
   <div id="printBar">
     <div class="stepper"><button id="minus" aria-label="Fewer copies">−</button><input id="copies" type="number" value="1" min="1" max="50" aria-label="Copies"><button id="plus" aria-label="More copies">+</button></div>
@@ -105,6 +117,7 @@
 <div id="toast" role="status"></div>
 <script src="label.js"></script>
 <script src="printer.js"></script>
+<script src="barcode.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

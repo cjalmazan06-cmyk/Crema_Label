@@ -101,14 +101,16 @@ function fit(ctx, lines, maxW, maxH, cap) {
 }
 
 // One label, in reading orientation. W or H of 0 means "auto".
-function drawCell(tpl, W, H, across, when, img) {
+function drawCell(tpl, W, H, across, when, img, code) {
   const ctx = document.createElement('canvas').getContext('2d');
   const lines = tpl.lines.map(l => ({ ...l, text:fillTokens(l.text, tpl, when).trim() })).filter(l => l.text);
   const pad = tpl.border === 'none' ? 6 : tpl.border === 'thick' ? 16 : 12;
   const hasIcon = tpl.icon === 'custom' ? !!img : !!ICONS[tpl.icon];
   const left = hasIcon && tpl.iconPos === 'left';
   const autoW = !W, autoH = !H;
-  const boxH = autoH ? 2000 : H - pad * 2;
+  const needW = code ? barModules(code) * BAR_W + 40 : 0; // includes the blank margin scanners need
+  const bh = code ? 80 : 0;
+  const boxH = autoH ? 2000 : Math.max(10, H - pad * 2 - bh);
   const icon = hasIcon ? Math.round(Math.min(left ? (W || across * 2) * .28 : (W || across) * .35, (H || across) * (left ? .8 : .32), 120)) : 0;
   const gap = hasIcon ? 8 : 0;
   const maxW = (autoW ? 1400 : W - pad * 2) - (left ? icon + gap : 0);
@@ -118,15 +120,17 @@ function drawCell(tpl, W, H, across, when, img) {
   const textW = autoW ? m.w : maxW;
   const contentW = textW + (left ? icon + gap : 0);
   const contentH = left ? Math.max(icon, m.h) : m.h + (hasIcon ? icon + gap : 0);
-  const cw = W || Math.max(contentW, icon) + pad * 2;
-  const ch = H || contentH + pad * 2;
+  const cw = W || Math.max(Math.max(contentW, icon) + pad * 2, needW);
+  const ch = H || contentH + pad * 2 + bh;
   const c = ctx.canvas; c.width = cw; c.height = ch;
   ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cw, ch);
 
   // Content is scaled down as a last resort so nothing is ever clipped.
-  const k = Math.min(1, (cw - pad * 2) / contentW, (ch - pad * 2) / contentH);
+  const noFit = !!code && (cw < needW || ch < bh + pad * 2 + 20);
+  const room = ch - (noFit ? 0 : bh);
+  const k = Math.min(1, (cw - pad * 2) / contentW, (room - pad * 2) / contentH);
   ctx.save();
-  ctx.translate((cw - contentW * k) / 2, (ch - contentH * k) / 2); ctx.scale(k, k);
+  ctx.translate((cw - contentW * k) / 2, (room - contentH * k) / 2); ctx.scale(k, k);
   if (hasIcon) drawIcon(ctx, tpl.icon, left ? 0 : (contentW - icon) / 2, left ? (contentH - icon) / 2 : 0, icon, img);
   const tx = left ? icon + gap : 0;
   const ty = left ? (contentH - m.h) / 2 : (hasIcon ? icon + gap : 0);
@@ -139,26 +143,32 @@ function drawCell(tpl, W, H, across, when, img) {
     ctx.fillText(r.t, x, y + r.h / 2 + 1);
   }
   ctx.restore();
+  if (code && !noFit) drawBarcode(ctx, code, cw / 2, ch - pad - bh + 4, 54);
 
   if (tpl.border !== 'none') {
     const t = tpl.border === 'thick' ? 8 : 2;
     ctx.strokeStyle = '#000'; ctx.lineWidth = t; ctx.strokeRect(t / 2 + 1, t / 2 + 1, cw - t - 2, ch - t - 2);
   }
-  return { canvas:c, small:lines.some(l => m.base * k * SIZES[l.size] < 14) };
+  return { canvas:c, noFit, small:lines.some(l => m.base * k * SIZES[l.size] < 14) };
 }
 
 // Full print strip: copies tiled across the roll with dashed cut lines.
-function renderStrip(tpl, copies, when, img) {
+function renderStrip(tpl, copies, when, img, codeAt) {
   const cols = +tpl.cols, across = Math.floor(HEAD / cols);
   const len = +tpl.len * DPMM, along = tpl.orient === 'along';
-  let { canvas:cell, small } = along
-    ? drawCell(tpl, len, across, across, when, img)
-    : drawCell(tpl, across, len, across, when, img);
-  if (along) {
-    const r = document.createElement('canvas'); r.width = cell.height; r.height = cell.width;
-    const x = r.getContext('2d'); x.translate(r.width, 0); x.rotate(Math.PI / 2); x.drawImage(cell, 0, 0);
-    cell = r;
-  }
+  const withCode = tpl.barcode === 'on' && codeAt;
+  const make = i => {
+    const code = withCode ? codeAt(i) : '';
+    const d = along ? drawCell(tpl, len, across, across, when, img, code)
+      : drawCell(tpl, across, len, across, when, img, code);
+    if (along) {
+      const r = document.createElement('canvas'); r.width = d.canvas.height; r.height = d.canvas.width;
+      const x = r.getContext('2d'); x.translate(r.width, 0); x.rotate(Math.PI / 2); x.drawImage(d.canvas, 0, 0);
+      d.canvas = r;
+    }
+    return d;
+  };
+  const { canvas:cell, small, noFit } = make(0);
   // fill every row so no paper is wasted, and stay under the browser's canvas height limit
   const cut = 17, maxRows = Math.max(1, Math.floor(30000 / (cell.height + cut)));
   const rows = Math.min(Math.ceil(copies / cols), maxRows);
@@ -168,10 +178,10 @@ function renderStrip(tpl, copies, when, img) {
   const ctx = out.getContext('2d');
   ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, out.width, out.height);
   for (let i = 0; i < count; i++)
-    ctx.drawImage(cell, (i % cols) * across, Math.floor(i / cols) * (cell.height + cut));
+    ctx.drawImage(withCode && i ? make(i).canvas : cell, (i % cols) * across, Math.floor(i / cols) * (cell.height + cut));
   ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.setLineDash([8, 6]);
   const dash = (a, b, c, d) => { ctx.beginPath(); ctx.moveTo(a, b); ctx.lineTo(c, d); ctx.stroke(); };
   for (let r = 1; r < rows; r++) { const y = r * (cell.height + cut) - 8.5; dash(0, y, HEAD, y); }
   for (let c = 1; c < cols; c++) dash(c * across + .5, 0, c * across + .5, out.height);
-  return { canvas:out, small, count, capped:count < copies, cellMm:[across / DPMM, Math.round(cell.height / DPMM)] };
+  return { canvas:out, small, noFit, count, capped:count < copies, cellMm:[across / DPMM, Math.round(cell.height / DPMM)] };
 }

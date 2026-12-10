@@ -1,6 +1,6 @@
 const $ = id => document.getElementById(id);
 const L = (text, size = 'M', bold = false, inv = false) => ({ text, size, bold, inv });
-const T = (name, icon, lines, extra = {}) => ({ name, icon, iconPos:'top', lines, shelf:3, unit:'d', orient:'across', len:0, cols:'1', align:'center', border:'box', ...extra });
+const T = (name, icon, lines, extra = {}) => ({ name, icon, iconPos:'top', lines, shelf:3, unit:'d', orient:'across', len:0, cols:'1', align:'center', border:'box', barcode:'off', ...extra });
 
 // Shelf lives here are placeholders; set your own per ingredient.
 const BUILTIN = [
@@ -42,7 +42,7 @@ async function loadImg() {
 }
 
 function render() {
-  strip = renderStrip(tpl, copies(), $('when').value, img);
+  strip = renderStrip(tpl, copies(), $('when').value, img, i => Codes.peek(i));
   const c = $('preview'); c.width = strip.canvas.width; c.height = strip.canvas.height;
   const x = c.getContext('2d'); x.drawImage(strip.canvas, 0, 0);
   // show exactly what the 1-bit printer will produce
@@ -52,7 +52,8 @@ function render() {
   sizePreview();
   const [w, h] = strip.cellMm;
   const noShelf = !(+tpl.shelf > 0) && tpl.lines.some(l => /\{use/.test(l.text));
-  const warn = noShelf ? 'Set a shelf life: use-by is not valid yet'
+  const warn = strip.noFit ? 'Barcode does not fit: use 1 across, a longer label, or Along the roll'
+    : noShelf ? 'Set a shelf life: use-by is not valid yet'
     : strip.capped ? `Too long for one job: only ${strip.count} will print`
     : strip.small ? 'Text is getting very small: add length or remove text' : '';
   $('info').textContent = warn || `${strip.count} × label ${w} × ${h} mm`;
@@ -116,9 +117,10 @@ function iconPicker() {
   }));
 }
 
-const FIELDS = ['shelf','unit','iconPos','orient','cols','len','align','border'];
+const FIELDS = ['shelf','unit','iconPos','orient','cols','len','align','border','barcode'];
 async function load(t) {
   tpl = copy(t); lastInput = null; $('when').value = '';
+  tpl.barcode ||= 'off';
   FIELDS.forEach(f => $(f).value = tpl[f]);
   await loadImg(); lineEditor(); iconPicker(); render();
 }
@@ -157,13 +159,29 @@ async function connect() {
 }
 
 let busy = false;
+// The label as it will actually leave the app. Barcodes are issued and logged here.
+function finalStrip(how) {
+  render();
+  if (tpl.barcode !== 'on') return { canvas:strip.canvas, codes:[] };
+  if (strip.noFit) { toast('Barcode does not fit this size'); return null; }
+  let codes;
+  try { codes = Codes.issue(strip.count, tpl.lines[0]?.text || tpl.name, how); }
+  catch { toast('Cannot save the barcode log, so nothing was printed'); return null; }
+  const canvas = renderStrip(tpl, strip.count, $('when').value, img, i => codes[i]).canvas;
+  render(); // preview moves on to the next unused code
+  return { canvas, codes };
+}
+
 async function print(job) {
   if (busy) return;
   busy = true; $('printBtn').disabled = true;
   try {
     if (!Printer.link && !await connect()) return;
-    render(); // refresh dates at the moment of printing
-    await Printer.link.send(encode(job || strip.canvas, cfg.dark, cfg.tear));
+    const out = job ? { canvas:job, codes:[] } : finalStrip('sending'); // also refreshes the dates
+    if (!out) return;
+    try { await Printer.link.send(encode(out.canvas, cfg.dark, cfg.tear)); }
+    catch (e) { if (out.codes.length) Codes.mark(out.codes, 'failed'); throw e; }
+    if (out.codes.length) Codes.mark(out.codes, 'printed');
     toast('Sent to printer');
   } catch (e) {
     await Printer.disconnect(); status();
@@ -176,6 +194,25 @@ function download(blob, name) {
   const a = el('a', { href:URL.createObjectURL(blob), download:name }); a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
+
+// ---- barcode log ----
+function showLog() {
+  const q = $('logSearch').value.trim().toLowerCase();
+  const all = store.get('log', []);
+  const hits = all.filter(e => (e.c + ' ' + e.label).toLowerCase().includes(q)).reverse();
+  $('logCount').textContent = `${hits.length} of ${all.length} codes` + (hits.length > 200 ? ' (showing newest 200)' : '');
+  $('logList').replaceChildren(...hits.slice(0, 200).map(e => el('li', {}, el('b', { textContent:e.c }), ' ' + e.label,
+    el('small', { textContent:new Date(e.t).toLocaleString() + ' · ' + e.how }))));
+}
+$('logBtn').onclick = () => { $('logSearch').value = ''; showLog(); $('logDialog').showModal(); };
+$('logSearch').oninput = showLog;
+$('logSearch').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('logSearch').select(); } }; // ready for the next scan
+$('csvBtn').onclick = () => {
+  // quote every cell, and stop spreadsheet apps from running label text as a formula
+  const cell = v => '"' + String(v).replace(/^[=+\-@]/, "'$&").replace(/"/g, '""') + '"';
+  const rows = store.get('log', []).map(e => [e.c, e.label, new Date(e.t).toLocaleString(), e.how].map(cell).join(','));
+  download(new Blob(['\ufeffBarcode,Label,Issued,Status\n' + rows.join('\n')], { type:'text/csv' }), 'crema-barcode-log.csv');
+};
 
 // ---- wiring ----
 FIELDS.forEach(f => $(f).oninput = () => { tpl[f] = f === 'len' ? String(Math.min(150, Math.max(0, +$(f).value || 0))) : $(f).value; render(); });
@@ -207,23 +244,26 @@ $('saveBtn').onclick = () => {
   if (i >= 0) mine[i] = item; else mine.push(item);
   store.set('mine', mine); library(); toast('Saved to My labels');
 };
-$('pngBtn').onclick = () => (render(), strip.canvas).toBlob(b => download(b, 'label.png'));
+$('pngBtn').onclick = () => finalStrip('saved image')?.canvas.toBlob(b => download(b, 'label.png'));
 $('sysBtn').onclick = async () => {
   $('settings').close();
-  $('printImg')?.remove(); $('pageSize')?.remove(); render();
-  const mm = Math.ceil(strip.canvas.height / DPMM) + cfg.tear;
+  $('printImg')?.remove(); $('pageSize')?.remove();
+  const out = finalStrip('system print'); if (!out) return;
+  const mm = Math.ceil(out.canvas.height / DPMM) + cfg.tear;
   document.head.append(el('style', { id:'pageSize', textContent:`@page{size:58mm ${Math.max(mm, 60)}mm;margin:0}` }));
-  const i = el('img', { id:'printImg', src:strip.canvas.toDataURL() });
+  const i = el('img', { id:'printImg', src:out.canvas.toDataURL() });
   i.style.display = 'none'; document.body.append(i); await i.decode(); i.style.display = ''; window.print();
 };
 window.addEventListener('afterprint', () => $('printImg')?.remove());
-$('exportBtn').onclick = () => download(new Blob([JSON.stringify({ app:'crema-labels', mine })], { type:'text/plain' }), 'crema-labels-backup.txt');
+$('exportBtn').onclick = () => download(new Blob([JSON.stringify({ app:'crema-labels', mine, log:store.get('log', []) })], { type:'text/plain' }), 'crema-labels-backup.txt');
 $('importBtn').onclick = () => $('importFile').click();
 $('importFile').onchange = async e => {
   try {
     const data = JSON.parse(await e.target.files[0].text());
     const good = data.mine.filter(t => t.name && Array.isArray(t.lines)).map(t => ({ ...T(t.name, 'none', []), ...t }));
     for (const t of good) { const i = mine.findIndex(m => m.name === t.name); if (i >= 0) mine[i] = t; else mine.push(t); }
+    const log = store.get('log', []), have = new Set(log.map(e => e.c));
+    store.set('log', [...log, ...(data.log || []).filter(e => e.c && !have.has(e.c))]);
     store.set('mine', mine); library(); toast(good.length + ' labels restored');
   } catch { toast('That is not a label backup file'); }
   e.target.value = '';

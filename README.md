@@ -15,6 +15,13 @@ Chrome menu (or the Install button) > Install app.
 - If that fails: try Bluetooth Low Energy, then RawBT (free Android app), or System print.
 - USB on Windows usually fails while the printer driver is installed; use System print there.
 
+## Barcodes
+- Turn on under Extras > Barcode. Each printed copy gets a new Code 128 number, logged under Labels > Barcode log.
+- Codes are used up when issued, even if the print fails, so they are never reused.
+- Needs 1 label across (or Along the roll). Give the label at least 30 mm of length.
+- Each device keeps its own log. Export CSV, or Back up then Restore on one device to combine.
+- Clearing Chrome's site data erases the log. Back up regularly.
+
 ## Notes
 - Printable width is 48 mm on 58 mm paper.
 - Shelf lives in the templates are placeholders. Set your own for each ingredient and save to My labels.
